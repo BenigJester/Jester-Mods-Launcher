@@ -90,7 +90,8 @@ import top.niunaijun.blackbox.core.system.JarManager;
 
 public class BActivityThread extends IBActivityThread.Stub {
     // Retained until process death; closing it after bind would permit another live owner.
-    private top.niunaijun.blackbox.utils.WebViewDirectoryLease webViewDirectoryLease;
+    private final top.niunaijun.blackbox.utils.WebViewDirectoryLease.ProcessOwner webViewDirectoryOwner =
+            new top.niunaijun.blackbox.utils.WebViewDirectoryLease.ProcessOwner();
     public static final String TAG = "BActivityThread";
 
     private static BActivityThread sBActivityThread;
@@ -489,24 +490,21 @@ public class BActivityThread extends IBActivityThread.Stub {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
-                webViewDirectoryLease = top.niunaijun.blackbox.utils.WebViewDirectoryLease.acquire(
+                top.niunaijun.blackbox.utils.WebViewDirectoryLease webViewDirectoryLease = webViewDirectoryOwner.configure(
                         new File(top.niunaijun.blackbox.core.env.BEnvironment.getSystemDir(), "webview-owners"),
-                        getUserId() + ":" + packageName + ":" + processName);
-                WebView.setDataDirectorySuffix(webViewDirectoryLease.suffix);
+                        getUserId() + ":" + packageName + ":" + processName, WebView::setDataDirectorySuffix);
                 top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("webview_directory "
                         + (webViewDirectoryLease.alternate ? "alternate_owner_busy" : "primary"));
             } catch (Exception error) {
-                if (webViewDirectoryLease != null) {
-                    try { webViewDirectoryLease.close(); } catch (java.io.IOException ignored) { }
-                    webViewDirectoryLease = null;
-                }
                 top.niunaijun.blackbox.utils.LaunchSessionRecorder.failure("webview_directory_setup", error);
                 throw new IllegalStateException("Cannot configure an exclusive WebView directory", error);
             }
         }
 
+        top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_step runtime_setup");
         VirtualRuntime.setupRuntime(processName, applicationInfo);
 
+        top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_step target_sdk");
         BRVMRuntime.get(BRVMRuntime.get().getRuntime()).setTargetSdkVersion(applicationInfo.targetSdkVersion);
         if (BuildCompat.isS()) {
             BRCompatibility.get().setTargetSdkVersion(applicationInfo.targetSdkVersion);
@@ -515,11 +513,14 @@ public class BActivityThread extends IBActivityThread.Stub {
         if (samePackageGuest) {
             Slog.i(TAG, "protocol-34 native-free guest: skipped NativeCore and native IO setup");
         } else {
+            top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_step native_core_init");
             NativeCore.init(Build.VERSION.SDK_INT);
             assert packageContext != null;
+            top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_step io_redirect");
             IOCore.get().enableRedirect(packageContext);
         }
 
+        top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_step bind_data");
         AppBindData bindData = new AppBindData();
         bindData.appInfo = applicationInfo;
         bindData.processName = processName;
@@ -537,15 +538,18 @@ public class BActivityThread extends IBActivityThread.Stub {
 
         
         if (BRNetworkSecurityConfigProvider.getRealClass() != null) {
+            top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_step network_security");
             Security.removeProvider("AndroidNSSP");
             BRNetworkSecurityConfigProvider.get().install(packageContext);
         }
         Application application;
         try {
+            top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_step before_create");
             onBeforeCreateApplication(packageName, processName, packageContext);
             
             
             try {
+                top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_step make_application");
                 application = BRLoadedApk.get(loadedApk).makeApplication(false, null);
             } catch (Exception makeAppException) {
                 Slog.e(TAG, "Failed to makeApplication, trying fallback approach", makeAppException);
@@ -558,6 +562,7 @@ public class BActivityThread extends IBActivityThread.Stub {
                 
                 
                 try {
+                    top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_step make_application_fallback");
                     application = BRLoadedApk.get(loadedApk).makeApplication(true, null);
                 } catch (Exception e) {
                     Slog.e(TAG, "Fallback makeApplication also failed", e);
@@ -567,6 +572,7 @@ public class BActivityThread extends IBActivityThread.Stub {
                 if (application == null) {
                     Slog.w(TAG, "Creating minimal application context as fallback");
                     try {
+                        top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_step minimal_application");
                         
                         application = createMinimalApplication(packageContext, packageName);
                         if (application == null) {
@@ -585,12 +591,15 @@ public class BActivityThread extends IBActivityThread.Stub {
                 throw new RuntimeException("Unable to create application - all creation methods failed");
             }
             
+            top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_step fix_context");
             mInitialApplication = application;
             BRActivityThread.get(BlackBoxCore.mainThread())._set_mInitialApplication(mInitialApplication);
             ContextCompat.fix((Context) BRActivityThread.get(BlackBoxCore.mainThread()).getSystemContext());
             ContextCompat.fix(mInitialApplication);
+            top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_step providers");
             installProviders(mInitialApplication, bindData.processName, bindData.providers);
 
+            top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_step before_onCreate");
             onBeforeApplicationOnCreate(packageName, processName, application);
             AppInstrumentation appInstrumentation = AppInstrumentation.get();
             appInstrumentation.injectHook();
@@ -603,9 +612,11 @@ public class BActivityThread extends IBActivityThread.Stub {
                         + " guestUid=" + android.os.Process.myUid()
                         + " hostUid=" + BlackBoxCore.getHostUid());
             } catch (Throwable ignored) { }
+            top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_step after_onCreate");
             onAfterApplicationOnCreate(packageName, processName, application);
 
             HookManager.get().checkEnv(HCallbackProxy.class);
+            top.niunaijun.blackbox.utils.LaunchSessionRecorder.event("application_bind_completed");
         } catch (Exception e) {
             Slog.e(TAG, "Critical error in handleBindApplication", e);
             top.niunaijun.blackbox.utils.LaunchSessionRecorder.failure("application_bind", e);

@@ -135,6 +135,27 @@ class CatalogModulePlayStoreTest {
         ).apkPureDownload)
     }
 
+    @Test
+    fun retainedCompanionMustMatchTheResolvedAddOnCompatibility() {
+        val artifact = GameInstallSource.DirectDownload(
+            "/api/launcher-game-download/township2/1038110.apks", 1038110, "38.1.1",
+            1024, "a".repeat(64), "b".repeat(64), GamePackageFormat.APKS
+        )
+        val base = catalogModule(artifact)
+        val current = base.copy(config = base.config.copy(
+            supportedVersions = setOf("40.1.0"), supportedVersionCodes = setOf(1040100L)
+        ))
+        assertEquals(null, current.compatibleDirectDownload)
+        assertEquals(false, ModuleListing(current, null, 0, false).configuredGameSourceAvailable)
+        assertEquals(null, current.copy(installSource = artifact.copy(version = "40.1.0")).compatibleDirectDownload)
+        assertEquals(null, current.copy(installSource = artifact.copy(versionCode = 1040100)).compatibleDirectDownload)
+        val matching = artifact.copy(version = "40.1.0", versionCode = 1040100)
+        assertEquals(matching, current.copy(installSource = matching).compatibleDirectDownload)
+        assertEquals(true, ModuleListing(current.copy(installSource = matching), null, 0, false).configuredGameSourceAvailable)
+        // Older signed metadata did not include build numbers; retain its version-name check.
+        assertEquals(artifact, base.copy(config = base.config.copy(supportedVersions = setOf("38.1.1"))).compatibleDirectDownload)
+    }
+
     private fun catalogModule(source: GameInstallSource) = CatalogModule(
         config = ModuleConfig(
             packageName = "com.example.game",

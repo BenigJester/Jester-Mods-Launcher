@@ -8,11 +8,18 @@ their access protocol no longer meets the current server policy.
 
 ## Authenticity
 
-The official Android signing-certificate SHA-256 is:
+The Android signing-certificate SHA-256 for releases starting with 4.7.1 is:
 
 ```text
-AA65ABF5EB089BFD92E3138A9BFA0D6BA8E0F875FF0B26E295AF656D67CCDA29
+D50BE0249EDBCD41095081BC08A2120F01BC99CF800BE29C2091C5EE51240745
 ```
+
+Releases through 4.7.0 used certificate
+`AA65ABF5EB089BFD92E3138A9BFA0D6BA8E0F875FF0B26E295AF656D67CCDA29`.
+The original private key was lost; 4.7.1 uses a replacement key with the same
+package names. Existing installations require uninstalling the old launcher
+before installing the replacement-signed release. The service retains trust
+in the earlier certificate during migration.
 
 The certificate fingerprint is public identity, not a secret. A matching
 fingerprint proves the APK was signed by the official release key; compare the

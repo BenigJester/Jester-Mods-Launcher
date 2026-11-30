@@ -28,6 +28,41 @@ public final class WebViewDirectoryLease implements Closeable {
     }
 
     private static final int DIRECTORY_COUNT = 4;
+
+    public interface SuffixConfigurer { void configure(String suffix); }
+
+    /** Chromium's suffix is process-wide, even if later guest binding fails and retries. */
+    public static final class ProcessOwner implements Closeable {
+        private WebViewDirectoryLease held;
+        private String identity;
+        private File root;
+
+        public synchronized WebViewDirectoryLease configure(File ownershipRoot, String primarySuffix,
+                                                             SuffixConfigurer configurer) throws IOException {
+            File canonicalRoot = ownershipRoot.getCanonicalFile();
+            if (held != null) {
+                if (!held.lock.isValid()) throw new LeaseException(FailureReason.OWNERSHIP_LOCK_FAILED, null);
+                if (!identity.equals(primarySuffix) || !root.equals(canonicalRoot))
+                    throw new LeaseException(FailureReason.INVALID_IDENTITY, null);
+                return held;
+            }
+            WebViewDirectoryLease acquired = acquire(ownershipRoot, primarySuffix);
+            try {
+                configurer.configure(acquired.suffix);
+            } catch (RuntimeException | Error failure) {
+                try { acquired.close(); } catch (IOException cleanup) { failure.addSuppressed(cleanup); }
+                throw failure;
+            }
+            identity = primarySuffix;
+            root = canonicalRoot;
+            held = acquired;
+            return acquired;
+        }
+
+        /** Process shutdown/test cleanup only; never release after a later app-bind error. */
+        @Override public synchronized void close() throws IOException { if (held != null) held.close(); }
+    }
+
     public final String suffix;
     public final boolean alternate;
     private final RandomAccessFile file;

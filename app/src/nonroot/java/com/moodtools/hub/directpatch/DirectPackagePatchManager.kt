@@ -693,7 +693,9 @@ internal class DirectPackagePatchManager(
         requirePayload: Boolean,
         inheritExistingInstallation: Boolean
     ) {
-        require(apks.isNotEmpty() && apks.all { isInside(it, patchRoot) && it.isFile && it.length() > 0L })
+        require(apks.isNotEmpty() && apks.all { isInside(it, patchRoot) && it.isFile && it.length() > 0L }) {
+            "Patch verification failed: prepared APK files unavailable"
+        }
         val expectedSigner = sha256(certificate.encoded)
         apks.forEach { apk ->
             val verification = ApkVerifier.Builder(apk)
@@ -721,34 +723,34 @@ internal class DirectPackagePatchManager(
         if (requirePayload) {
             val compatibilityRecipe = moduleRecipe()
             val marker = ZipFile(base).use { archive ->
-                val markerEntry = requireNotNull(archive.getEntry(MARKER_ENTRY))
+                val markerEntry = requireNotNull(archive.getEntry(MARKER_ENTRY)) { "Patch verification failed: marker missing" }
                 val marker = archive.getInputStream(markerEntry).use {
                     JSONObject(String(it.readBytes(), Charsets.UTF_8))
                 }
-                require(marker.optInt("schema") == PATCH_MARKER_SCHEMA)
-                require(marker.optString("package") == targetPackage)
-                require(marker.optLong("versionCode", -1L) == versionCode)
-                require(marker.optString("gmsProfile") == gmsProfile())
-                require(marker.optString("compatibilityProfile") == compatibilityRecipe?.identity.orEmpty())
+                require(marker.optInt("schema") == PATCH_MARKER_SCHEMA) { "Patch verification failed: marker schema" }
+                require(marker.optString("package") == targetPackage) { "Patch verification failed: target package" }
+                require(marker.optLong("versionCode", -1L) == versionCode) { "Patch verification failed: game build" }
+                require(marker.optString("gmsProfile") == gmsProfile()) { "Patch verification failed: Google account support profile changed; prepare the patch again" }
+                require(marker.optString("compatibilityProfile") == compatibilityRecipe?.identity.orEmpty()) { "Patch verification failed: compatibility profile changed; prepare the patch again" }
                 if (marker.optString("gmsProfile").isNotEmpty()) {
                     DirectGmsArchive.verify(archive, marker)
                 }
-                require(marker.optLong("moduleBuild", -1L) >= 0L)
-                require(marker.optString("moduleVersion").isNotBlank())
-                require(marker.optInt("launchGuardSchema") == LAUNCH_GUARD_SCHEMA)
+                require(marker.optLong("moduleBuild", -1L) >= 0L) { "Patch verification failed: add-on build missing" }
+                require(marker.optString("moduleVersion").isNotBlank()) { "Patch verification failed: add-on version missing" }
+                require(marker.optInt("launchGuardSchema") == LAUNCH_GUARD_SCHEMA) { "Patch verification failed: launch authorization schema" }
                 require(marker.optString("launchGuardPublicKey") ==
-                    Base64.encodeToString(certificate.publicKey.encoded, Base64.NO_WRAP))
+                    Base64.encodeToString(certificate.publicKey.encoded, Base64.NO_WRAP)) { "Patch verification failed: launch authorization key" }
                 val diagnosticDex = marker.optString("diagnosticDex")
-                require(DEX_NAME.matches(diagnosticDex) && archive.getEntry(diagnosticDex)?.size?.let { it > 0 } == true)
-                require(archive.getEntry(RemoteLaunchDiagnostics.CONFIG) != null)
-                require(archiveFactory(base) == PATCH_FACTORY)
+                require(DEX_NAME.matches(diagnosticDex) && archive.getEntry(diagnosticDex)?.size?.let { it > 0 } == true) { "Patch verification failed: diagnostics DEX missing" }
+                require(archive.getEntry(RemoteLaunchDiagnostics.CONFIG) != null) { "Patch verification failed: diagnostics configuration missing" }
+                require(archiveFactory(base) == PATCH_FACTORY) { "Patch verification failed: component factory" }
                 marker
             }
             when (marker.optString("patchKind")) {
                 EXTERNAL_CONTROLLER_PATCH -> {
-                    require(targetPackage == FREE_FIRE_PACKAGE)
+                    require(targetPackage == FREE_FIRE_PACKAGE) { "Patch verification failed: unsupported controller package" }
                     val expectedGameNative = marker.optString("gameNativeSha256")
-                    require(expectedGameNative.isNotBlank())
+                    require(expectedGameNative.isNotBlank()) { "Patch verification failed: original game library identity missing" }
                     val nativeEntry = gameNativeEntry("arm64-v8a")
                     val actualHashes = apks.mapNotNull { apk ->
                         ZipFile(apk).use { archive ->
@@ -763,10 +765,10 @@ internal class DirectPackagePatchManager(
                 }
                 LOADER_PATCH -> {
                     ZipFile(base).use { archive ->
-                        require(archive.entries().asSequence().any { NATIVE_ENTRY_PATTERN.matches(it.name) })
-                        require(archive.entries().asSequence().any { DEX_NAME.matches(it.name) })
+                        require(archive.entries().asSequence().any { NATIVE_ENTRY_PATTERN.matches(it.name) }) { "Patch verification failed: native loader missing" }
+                        require(archive.entries().asSequence().any { DEX_NAME.matches(it.name) }) { "Patch verification failed: loader DEX missing" }
                     }
-                    require(archiveFactory(base) == PATCH_FACTORY)
+                    require(archiveFactory(base) == PATCH_FACTORY) { "Patch verification failed: component factory" }
                 }
                 else -> error("Unsupported direct patch payload")
             }

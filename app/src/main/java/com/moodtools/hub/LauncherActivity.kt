@@ -3067,15 +3067,16 @@ class LauncherViewModel(application: android.app.Application) : AndroidViewModel
                     stage = GameInstallStage.FAILED,
                     headline = "The game wasn't installed",
                     detail = when {
-                        message.contains("cancel", ignoreCase = true) ->
-                            "Installation was cancelled. The verified download is still saved."
+                        result.status == android.content.pm.PackageInstaller.STATUS_FAILURE_ABORTED ->
+                            "The installation was stopped. The verified download is still saved."
                         message.contains("screen", ignoreCase = true) ||
                             message.contains("open", ignoreCase = true) ->
                             "Android couldn't open its installer. The verified download is still saved; tap Try again."
                         else -> "Try the installation again. The verified download is still saved."
                     },
                     diagnostics = appendDiagnostic(
-                        current.diagnostics,
+                        appendDiagnostic(current.diagnostics,
+                            packageInstallEvidence(result.status, result.sessionId, PackageInstallObservation.RESULT)),
                         "Android result: ${message.take(240).ifBlank { "Installation failed without a status message" }}"
                     )
                 )
@@ -3170,7 +3171,9 @@ class LauncherViewModel(application: android.app.Application) : AndroidViewModel
                 "Android hasn't confirmed installation. Check its install prompt before retrying. The verified download is still saved."
             },
             diagnostics = appendDiagnostic(
-                current.diagnostics,
+                appendDiagnostic(current.diagnostics,
+                    gameInstallerMissingCallbackEvidence(
+                        pending.sessionId, gameInstallClient.installedVersionCode(pending.packageName), pending.versionCode)),
                 if (returnedFromInstaller) {
                     "Android returned without installing the target build"
                 } else {

@@ -24,3 +24,8 @@ internal fun packageInstallEvidence(status: Int?, sessionId: Int?, observation: 
     return "installerObservation=${observation.name.lowercase(java.util.Locale.ROOT)} " +
         "status=${status ?: "unavailable"} category=$category sessionId=${sessionId?.takeIf { it >= 0 } ?: "unavailable"}"
 }
+
+internal fun gameInstallerMissingCallbackEvidence(sessionId: Int?, installed: Long?, target: Long): String =
+    packageInstallEvidence(null, sessionId, PackageInstallObservation.RESULT_NOT_OBSERVED) +
+        " callback=${if (sessionId == null) "not_requested_view_intent" else "not_received"}" +
+        " installedBuild=${installed ?: "absent_or_unavailable"} targetBuild=$target; outcome unconfirmed"

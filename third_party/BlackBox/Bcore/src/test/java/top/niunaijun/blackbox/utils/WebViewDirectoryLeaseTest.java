@@ -8,6 +8,43 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public class WebViewDirectoryLeaseTest {
+    @Test public void bindRetriesRetainOneProfileAndNeverReconfigureChromium() throws Exception {
+        File root = Files.createTempDirectory("webview-rebind-").toFile();
+        String primary = "0:a.game:a.game";
+        int[] configurations = {0};
+        try (WebViewDirectoryLease.ProcessOwner owner = new WebViewDirectoryLease.ProcessOwner()) {
+            WebViewDirectoryLease first = owner.configure(root, primary, suffix -> configurations[0]++);
+            // A later NativeCore/Application failure can retry binding before isInit becomes true.
+            for (int retry = 0; retry < 12; retry++) {
+                assertSame(first, owner.configure(root, primary, suffix -> { throw new AssertionError("suffix reset"); }));
+            }
+            assertEquals(1, configurations[0]);
+            assertEquals(1, root.list().length);
+            assertEquals(WebViewDirectoryLease.FailureReason.INVALID_IDENTITY,
+                    assertThrows(WebViewDirectoryLease.LeaseException.class,
+                            () -> owner.configure(root, "0:other.game:other.game", suffix -> {})).reason);
+            try (WebViewDirectoryLease anotherProcess = WebViewDirectoryLease.acquire(root, primary)) {
+                assertTrue(anotherProcess.alternate); // The original lease was not released on a retry.
+            }
+        } finally {
+            for (File file : root.listFiles()) assertTrue(file.delete());
+            assertTrue(root.delete());
+        }
+    }
+
+    @Test public void failedSuffixConfigurationReleasesOnlyTheUncommittedLease() throws Exception {
+        File root = Files.createTempDirectory("webview-config-failure-").toFile();
+        try (WebViewDirectoryLease.ProcessOwner owner = new WebViewDirectoryLease.ProcessOwner()) {
+            assertThrows(IllegalStateException.class,
+                    () -> owner.configure(root, "0:a.game:a.game", suffix -> { throw new IllegalStateException(); }));
+            WebViewDirectoryLease retry = owner.configure(root, "0:a.game:a.game", suffix -> {});
+            assertFalse(retry.alternate);
+        } finally {
+            for (File file : root.listFiles()) assertTrue(file.delete());
+            assertTrue(root.delete());
+        }
+    }
+
     @Test public void ownershipIsExclusiveAcrossRealOperatingSystemProcesses() throws Exception {
         File root = Files.createTempDirectory("webview-process-").toFile();
         String primary = "0:a.game:a.game";

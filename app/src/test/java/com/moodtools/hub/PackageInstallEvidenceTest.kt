@@ -5,6 +5,17 @@ import org.junit.Test
 import java.io.File
 
 class PackageInstallEvidenceTest {
+    @Test fun `original game reconciliation distinguishes missing callback from view intent`() {
+        val session = gameInstallerMissingCallbackEvidence(1647818087, 100, 200)
+        assertTrue(session.contains("callback=not_received"))
+        assertTrue(session.contains("installedBuild=100 targetBuild=200"))
+        assertFalse(session.contains("cancel"))
+        val view = gameInstallerMissingCallbackEvidence(null, null, 200)
+        assertTrue(view.contains("callback=not_requested_view_intent"))
+        assertTrue(view.contains("outcome unconfirmed"))
+        assertFalse(view.contains("category=failure"))
+    }
+
     @Test fun `installer result codes remain distinct from missing callbacks and confirmation errors`() {
         val categories = listOf("success", "failure", "blocked", "aborted", "invalid", "conflict", "storage", "incompatible", "timeout")
         categories.forEachIndexed { status, category ->

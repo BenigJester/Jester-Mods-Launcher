@@ -6380,7 +6380,7 @@ private fun ModuleDownloadScreen(
     }
     val needsGame = listing.status == ModuleInstallStatus.GAME_NOT_INSTALLED ||
         listing.status == ModuleInstallStatus.UNSUPPORTED_VERSION
-    val directSource = listing.catalog.installSource as? GameInstallSource.DirectDownload
+    val directSource = listing.catalog.compatibleDirectDownload
     val moduleDownloadSize = moduleDownloadSizeLabel(listing.catalog, game?.abi)
     val playStoreStatus = listing.playStoreVersionStatus
     val playStoreSupported = listing.playStoreVersionSupported
@@ -6632,8 +6632,13 @@ private fun ModuleDownloadScreen(
                             )
                         }
                         is GameInstallSource.DirectDownload -> {
-                            Text(if (game == null) "Download original game" else "Supported game release", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text("Version ${source.version}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            if (directSource == null) {
+                                Text("A supported game release is required", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text("Use one of the compatible versions listed above. The available download does not match this add-on.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                Text(if (game == null) "Download original game" else "Supported game release", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text("Version ${source.version}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }

@@ -1,5 +1,6 @@
 #include "Utils.hpp"
 #include <KittyUtils.hpp>
+#include "RootLaunchCommand.hpp"
 
 static std::string _execCmd(const std::string &cmd)
 {
@@ -100,12 +101,11 @@ namespace Utils
         {
             KittyUtils::String::trim(activity);
 
-            std::string result = _execCmd("am start -n " + activity +
+            const auto result = RootLaunchCommand::run("am start -n " + activity +
                     " --ei com.moodtools.menu.LANGUAGE " + std::to_string(language) + " 2>&1");
-            if (!KittyUtils::String::contains(result, "Error:", false) &&
-                !KittyUtils::String::contains(result, "does not exist", false) &&
-                !KittyUtils::String::contains(result, "Exception occurred", false) &&
-                !KittyUtils::String::contains(result, "Bad component name", false))
+            KITTY_LOGI("Root activity start exit code: %d", result.exitCode);
+            KITTY_LOGI("Root activity start result: %s", result.accepted() ? "accepted" : "failed");
+            if (result.accepted())
             {
                 return true;
             }

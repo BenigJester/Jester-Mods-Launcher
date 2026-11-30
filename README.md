@@ -50,6 +50,20 @@ This repository exists so users and security researchers can inspect the Android
 - [x] Per-game diagnostics with copy, export, sharing, and clear controls
 - [x] BlackBox startup/crash reports and suspected-stall notices; Root crash reports
 
+### 4.7.1 source update
+
+- Fixes WebView profile ownership leaks during BlackBox startup retries.
+- Checks Android activity-start command results in Root mode.
+- Prevents incompatible companion game releases from being offered for download.
+- Improves installer outcomes, direct-patch setup errors and BlackBox startup diagnostics.
+
+**Signing-key change:** the original signing key was lost. Users must uninstall
+the previous launcher before installing 4.7.1; uninstalling removes its local
+settings and data. Package names remain unchanged.
+
+Download the signed [4.7.1 release](https://github.com/BenigJester/Jester-Mods-Launcher/releases/tag/v4.7.1).
+Both editions use build **471**. Game add-ons are published separately.
+
 ### 4.7.0 source update
 
 - Supports 30-day launcher-only access keys for $5, with paid add-ons sold separately.
@@ -134,11 +148,17 @@ Diagnostics do not automatically identify a faulty hook or prove that a game rea
 
 Download the official APKs from [GitHub Releases](https://github.com/BenigJester/Jester-Mods-Launcher/releases) or the [launcher download page](https://jester.moodtools.workers.dev/game/jester-mods-launcher).
 
-Official Root and Non-root APKs use this signing-certificate SHA-256 fingerprint:
+Root and Non-root APKs starting with 4.7.1 use this signing-certificate SHA-256 fingerprint:
 
 ```text
-AA65ABF5EB089BFD92E3138A9BFA0D6BA8E0F875FF0B26E295AF656D67CCDA29
+D50BE0249EDBCD41095081BC08A2120F01BC99CF800BE29C2091C5EE51240745
 ```
+
+Releases through 4.7.0 used
+`AA65ABF5EB089BFD92E3138A9BFA0D6BA8E0F875FF0B26E295AF656D67CCDA29`.
+The original signing key was lost. Package names remain unchanged, so users
+must uninstall the old launcher before installing a release signed with the
+replacement key. Uninstalling removes the launcher's local settings and data.
 
 Verify a downloaded APK with Android SDK Build Tools:
 

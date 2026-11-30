@@ -5,9 +5,27 @@ import org.junit.Test
 import java.io.File
 
 class RootInjectionDiagnosticsTest {
+    @Test fun activityLaunchResultRecordsFixedStatusWithoutCommandContents() {
+        val result = RootShell.Result(false,
+            "I: Root activity start exit code: 7\nI: Root activity start result: failed\nprivate-token", timedOut = true)
+        val report = rootInjectionSummary(result, "KernelSU 3.3.1")
+        assertTrue(report.contains("Android activity start result: failed"))
+        assertTrue(report.contains("Android activity start exit code: 7"))
+        assertFalse(report.contains("private-token"))
+        val unknown = rootInjectionSummary(result.copy(output = "Root activity start result: private-token\n"), "unknown")
+        assertTrue(unknown.contains("Android activity start result: unavailable"))
+        listOf("arm64-v8a", "x86_64").forEach { abi ->
+            val path = "app/src/root/assets/root-runtime/$abi/moodtools-injector"
+            val binary = listOf(File(path), File("../$path")).first { it.isFile }
+                .readBytes().toString(Charsets.ISO_8859_1)
+            assertTrue("Bundled $abi injector must retain launch status", binary.contains("Root activity start exit code: %d"))
+            assertTrue(binary.contains("Root activity start result: %s"))
+        }
+    }
+
     @Test fun `root launch records session without waiting for crash buffer collection`() {
         val path = "app/src/root/java/com/moodtools/hub/RootLaunchDiagnostics.kt"
-        val backend = listOf(File(path), File("../$path")).first { it.isFile }.readText()
+        val backend = listOf(File(path), File("../$path")).first { it.isFile }.readText().replace("\r\n", "\n")
         val begin = backend.substringAfter("fun begin(").substringBefore("@Synchronized fun injectionFailed(")
         assertFalse(begin.contains("reports(context)"))
         assertFalse(begin.contains("readCrashBuffer()"))
@@ -103,7 +121,7 @@ class RootInjectionDiagnosticsTest {
         val shell = rootInjectionSummary(RootShell.Result(false, "Root launch phase: root_shell_ready\n", timedOut = true), "unknown")
         assertTrue(shell.contains("Last observed injection phase: root_shell_ready\n"))
         val path = "app/src/root/java/com/moodtools/hub/ExecutionModeLaunchBridge.kt"
-        val bridge = listOf(File(path), File("../$path")).first { it.isFile }.readText()
+        val bridge = listOf(File(path), File("../$path")).first { it.isFile }.readText().replace("\r\n", "\n")
         assertTrue(bridge.contains("printf '%s\\\\n' 'Root launch phase: root_shell_ready';"))
     }
 
@@ -121,7 +139,7 @@ class RootInjectionDiagnosticsTest {
     }
 
     @Test fun `failure report uses pinned session without recreating cleared directories`() {
-        fun source(path: String) = listOf(File(path), File("../$path")).first { it.isFile }.readText()
+        fun source(path: String) = listOf(File(path), File("../$path")).first { it.isFile }.readText().replace("\r\n", "\n")
         val backend = source("app/src/root/java/com/moodtools/hub/RootLaunchDiagnostics.kt")
         val writer = backend.substringAfter("fun injectionFailed(").substringBefore("private fun sessions(")
         assertTrue(writer.contains("!session.isDirectory"))
@@ -160,7 +178,7 @@ class RootInjectionDiagnosticsTest {
     }
 
     @Test fun `native loader watches both entry points in the same wait and ships matching categories`() {
-        fun source(path: String) = listOf(File(path), File("../$path")).first { it.isFile }.readText()
+        fun source(path: String) = listOf(File(path), File("../$path")).first { it.isFile }.readText().replace("\r\n", "\n")
         val injector = source("third_party/AndKittyInjector/AndKittyInjector/src/Injector/KittyInjector.cpp")
             .substringAfter("bool KittyInjector::waitBreakpoint(").substringBefore("inject_elf_info_t KittyInjector::inject(")
         assertTrue(injector.contains("if (_rdlopen_ext) bp_addrs.push_back(_rdlopen_ext)"))
@@ -193,7 +211,7 @@ class RootInjectionDiagnosticsTest {
 
     @Test fun `injection pauses only the traced thread without process stop and continue`() {
         val path = "third_party/AndKittyInjector/AndKittyInjector/src/main.cpp"
-        val main = listOf(File(path), File("../$path")).first { it.isFile }.readText()
+        val main = listOf(File(path), File("../$path")).first { it.isFile }.readText().replace("\r\n", "\n")
         val inject = main.substring(main.lastIndexOf("bool inject(int pid,"))
             .substringBefore("bool inject_watch(")
         assertTrue(inject.contains("kmgr.trace.seize("))

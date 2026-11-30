@@ -282,6 +282,13 @@ data class CatalogModule(
     val privateScope: String? = null,
     val privateCatalogCapability: String? = null
 ) {
+    /** A retained companion artifact can belong to an older add-on release. */
+    val compatibleDirectDownload: GameInstallSource.DirectDownload?
+        get() = (installSource as? GameInstallSource.DirectDownload)?.takeIf {
+            it.version in config.supportedVersions &&
+                (config.supportedVersionCodes.isEmpty() || it.versionCode in config.supportedVersionCodes)
+        }
+
     /** Google Play remains an alternative even when this catalog entry supplies a game package. */
     val playStoreUrl: String
         get() = (installSource as? GameInstallSource.PlayStore)?.url
@@ -437,7 +444,7 @@ data class ModuleListing(
 
     val configuredGameSourceAvailable: Boolean
         get() = when (catalog.installSource) {
-            is GameInstallSource.DirectDownload -> true
+            is GameInstallSource.DirectDownload -> catalog.compatibleDirectDownload != null
             is GameInstallSource.PlayStore -> playStoreVersionSupported == true
         }
 

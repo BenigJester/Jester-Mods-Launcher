@@ -559,15 +559,17 @@ public class BPackageManager extends BlackManager<IBPackageManagerService> {
             IBPackageManagerService service = getServiceWithFallback();
             if (service == null) {
                 Log.w(TAG, "PackageManager service is null in installPackageAsUser, returning install error");
-                return new InstallResult().installError("PackageManager service unavailable");
+                return new InstallResult().installError(
+                        top.niunaijun.blackbox.utils.InstallFailureDiagnostics.serviceFailure(null));
             }
             return service.installPackageAsUser(file, option, userId);
         } catch (RemoteException e) {
             Log.e(TAG, "RemoteException in installPackageAsUser; clearing stale service", e);
             transactionThrottler.recordFailure();
             clearServiceCache();
+            return new InstallResult().installError(
+                    top.niunaijun.blackbox.utils.InstallFailureDiagnostics.serviceFailure(e));
         }
-        return new InstallResult().installError("Remote exception during install");
     }
 
     public List<ApplicationInfo> getInstalledApplications(int flags, int userId) {

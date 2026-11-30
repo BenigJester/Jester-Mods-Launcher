@@ -12,7 +12,8 @@ data class GameInstallResult(
     val versionCode: Long,
     val sessionId: Int,
     val successful: Boolean,
-    val message: String?
+    val message: String?,
+    val status: Int? = null
 )
 
 object GameInstallEvents {
@@ -22,7 +23,8 @@ object GameInstallEvents {
 class GameInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_INSTALL_RESULT) return
-        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val status = if (intent.hasExtra(PackageInstaller.EXTRA_STATUS))
+            intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE) else null
         val packageName = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
         val versionCode = intent.getLongExtra(EXTRA_VERSION_CODE, 0L)
         val sessionId = intent.getIntExtra(
@@ -64,7 +66,8 @@ class GameInstallReceiver : BroadcastReceiver() {
                 versionCode = versionCode,
                 sessionId = sessionId,
                 successful = successful,
-                message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.take(240)
+                message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.take(240),
+                status = status
             )
         )
     }

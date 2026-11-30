@@ -507,7 +507,10 @@ class GameInstallClient(private val context: Context) {
             signingCertificateSha256 = null,
             apkPurePackageName = game.config.packageName
         )
-        val direct = game.installSource as? GameInstallSource.DirectDownload ?: return null
+        if (game.installSource !is GameInstallSource.DirectDownload) return null
+        val direct = game.compatibleDirectDownload ?: throw GameInstallCompatibilityException(
+            "The available game download is not compatible with this add-on. Use a compatible version listed in the catalog."
+        )
         return GameDownloadSource(
             remoteUrl = ModuleCatalogClient.BASE_URL + direct.path,
             cacheKey = game.slug,
